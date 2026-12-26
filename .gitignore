@@ -42,3 +42,7 @@ next-env.d.ts
 # design-partner leads — persisted locally by /api/design-partners
 # (swap to a real backend before launch; do not commit PII)
 /data/
+
+# Cloudflare build output (contains per-build server keys; never commit)
+.open-next
+.wrangler

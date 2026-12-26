@@ -1,6 +1,5 @@
 import { ImageResponse } from "next/og";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { FRAUNCES_400_ITALIC, FRAUNCES_600, GEIST_MONO_400 } from "./og-fonts";
 
 /**
  * Open Graph card renderer shared by every `opengraph-image.tsx` in the
@@ -9,12 +8,12 @@ import { join } from "node:path";
  * company. The headline supports the house italic by wrapping a run in
  * `*asterisks*`, which is the only markup it understands.
  *
- * Fonts are read from disk, not fetched: `next/font/google` cannot serve
+ * Fonts are bundled, not fetched: `next/font/google` cannot serve
  * `ImageResponse`, and a network call at render time is a dependency a
  * social crawler should not have to wait on. The three files under
  * `assets/fonts` are OFL-licensed subsets (Latin only) — see the LICENSE
- * files beside them. `process.cwd()` + a literal path is the form Next's
- * file tracer recognises, so the fonts ship with the serverless bundle.
+ * files beside them. They ship as base64 in `og-fonts.ts` because the site
+ * runs on Cloudflare Workers, which cannot read files from disk.
  */
 
 export const OG_SIZE = { width: 1200, height: 630 } as const;
@@ -47,15 +46,14 @@ type FontFace = {
 
 function loadFonts(): Promise<FontFace[]> {
   if (fontCache) return fontCache;
-  const dir = join(process.cwd(), "assets", "fonts");
-  const face = async (file: string, name: string, weight: 400 | 600, style: "normal" | "italic"): Promise<FontFace> => {
-    const buf = await readFile(join(dir, file));
-    return { name, data: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), weight, style };
+  const face = (base64: string, name: string, weight: 400 | 600, style: "normal" | "italic"): FontFace => {
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    return { name, data: bytes.buffer, weight, style };
   };
-  fontCache = Promise.all([
-    face("fraunces-latin-600-normal.woff", "Fraunces", 600, "normal"),
-    face("fraunces-latin-400-italic.woff", "Fraunces", 400, "italic"),
-    face("geist-mono-latin-400-normal.woff", "Geist Mono", 400, "normal"),
+  fontCache = Promise.resolve([
+    face(FRAUNCES_600, "Fraunces", 600, "normal"),
+    face(FRAUNCES_400_ITALIC, "Fraunces", 400, "italic"),
+    face(GEIST_MONO_400, "Geist Mono", 400, "normal"),
   ]);
   return fontCache;
 }
