@@ -57,11 +57,23 @@ function validate(body: unknown): { ok: true; data: ContactMessage } | { ok: fal
 
 /**
  * The address the hosting platform saw, for the backend's per-visitor limit.
- * The platform sets x-real-ip; failing that, it appends the connecting
- * address as the right-most x-forwarded-for entry. The left-most entry is
- * whatever the visitor chose to write, so it is never used.
+ *
+ * On Cloudflare Workers only cf-connecting-ip counts: Cloudflare sets it and
+ * overwrites any value the visitor sends, while x-real-ip passes through from
+ * the visitor untouched. No cf-connecting-ip means no address, so the
+ * message falls into the shared bucket.
+ *
+ * Elsewhere (Vercel) the platform sets x-real-ip; failing that, it appends
+ * the connecting address as the right-most x-forwarded-for entry. The
+ * left-most entry is whatever the visitor chose to write, so it is never
+ * used. There, cf-connecting-ip is visitor-written and is ignored.
  */
+function onCloudflare(): boolean {
+  return typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers";
+}
+
 function visitorIp(headers: Headers): string | undefined {
+  if (onCloudflare()) return headers.get("cf-connecting-ip")?.trim() || undefined;
   const real = headers.get("x-real-ip")?.trim();
   if (real) return real;
   return headers.get("x-forwarded-for")?.split(",").map((hop) => hop.trim()).filter(Boolean).at(-1);
