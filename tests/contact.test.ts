@@ -19,6 +19,7 @@ afterEach(() => {
   globalThis.fetch = realFetch;
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 const message = {
@@ -95,6 +96,35 @@ describe("POST /api/contact", () => {
     await POST(post(message, { "x-forwarded-for": "10.7.0.1, 1.2.3.4, 203.0.113.9" }));
 
     expect(sentHeaders(fetchMock)["X-Visitor-Ip"]).toBe("203.0.113.9");
+  });
+
+  it("on Cloudflare passes only cf-connecting-ip, never a visitor-sent x-real-ip", async () => {
+    vi.stubEnv("VEDGE_CONTACT_LANDING_KEY", "landing-secret");
+    vi.stubGlobal("navigator", { userAgent: "Cloudflare-Workers" });
+    const fetchMock = backendAnswers(201, { id: "abc" });
+
+    await POST(post(message, { "cf-connecting-ip": "198.51.100.7", "x-real-ip": "6.6.6.6", "x-forwarded-for": "6.6.6.6" }));
+
+    expect(sentHeaders(fetchMock)["X-Visitor-Ip"]).toBe("198.51.100.7");
+  });
+
+  it("on Cloudflare without cf-connecting-ip sends no visitor address", async () => {
+    vi.stubEnv("VEDGE_CONTACT_LANDING_KEY", "landing-secret");
+    vi.stubGlobal("navigator", { userAgent: "Cloudflare-Workers" });
+    const fetchMock = backendAnswers(201, { id: "abc" });
+
+    await POST(post(message, { "x-real-ip": "6.6.6.6", "x-forwarded-for": "6.6.6.6" }));
+
+    expect(sentHeaders(fetchMock)["X-Visitor-Ip"]).toBeUndefined();
+  });
+
+  it("off Cloudflare a visitor-sent cf-connecting-ip is ignored", async () => {
+    vi.stubEnv("VEDGE_CONTACT_LANDING_KEY", "landing-secret");
+    const fetchMock = backendAnswers(201, { id: "abc" });
+
+    await POST(post(message, { "cf-connecting-ip": "6.6.6.6", "x-real-ip": "198.51.100.4" }));
+
+    expect(sentHeaders(fetchMock)["X-Visitor-Ip"]).toBe("198.51.100.4");
   });
 
   it("sends no visitor address when the landing key is not set", async () => {
